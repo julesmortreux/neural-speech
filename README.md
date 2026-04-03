@@ -21,7 +21,36 @@ All processing happens on-chip. No PC, no cloud, no external inference.
 
 ---
 
+## Signal Processing
+
+### Pre-emphasis & Audio Capture
+
+Raw audio signal captured by the MAX9814 microphone (top) and after pre-emphasis filter to boost high frequencies (bottom):
+
+![Signal Pre-emphasis](docs/screenshots/signal-pre-emphasis.png)
+
+### Mel Spectrogram
+
+Frequency-domain representation of the audio signal using Mel-scale filterbank:
+
+![Mel Spectrogram](docs/screenshots/mel-spectrogram.png)
+
+### MFCC Extraction
+
+13 Mel-Frequency Cepstral Coefficients extracted per frame - the features fed into the neural network:
+
+<p align="center">
+  <img src="docs/screenshots/mfcc-heatmap.png" width="48%" />
+  <img src="docs/screenshots/mfcc-dct.png" width="48%" />
+</p>
+
+---
+
 ## Architecture
+
+### On-device pipeline (Arduino Due)
+
+![Arduino Flowchart](docs/screenshots/arduino-flowchart.png)
 
 ```
 Microphone (MAX9814)
@@ -39,13 +68,7 @@ Downsampling (32 KHz -> 8 KHz)
 Frame Extraction (256 samples, 164 hop)
        |
        v
-Pre-emphasis (alpha = 0.97)
-       |
-       v
-Hamming Window
-       |
-       v
-FFT (256-point)
+Pre-emphasis -> Hamming Window -> FFT (256-point)
        |
        v
 MFCC Extraction (13 coefficients x 48 frames)
@@ -56,6 +79,12 @@ Neural Network (624 -> 10 -> 3, sigmoid activation)
        v
 Predicted Word -> Quiz Logic -> OLED Display + LEDs
 ```
+
+### Training pipeline (Python, offline)
+
+![Training Pipeline](docs/screenshots/training-pipeline.png)
+
+Weights are pre-trained on a dataset of 100+ audio samples, then exported as C arrays and hardcoded into the Arduino sketch.
 
 ---
 
@@ -69,7 +98,7 @@ The network is a fully connected feedforward architecture, implemented from scra
 | Hidden | 10 neurons | Sigmoid |
 | Output | 3 neurons (one per word) | Sigmoid |
 
-Weights are pre-trained on a dataset of 100+ audio samples and hardcoded into the Arduino sketch. Forward propagation runs entirely on the ARM Cortex-M3 (84 MHz, 96 KB RAM).
+Forward propagation runs entirely on the ARM Cortex-M3 (84 MHz, 96 KB RAM).
 
 ---
 
@@ -82,16 +111,6 @@ Weights are pre-trained on a dataset of 100+ audio samples and hardcoded into th
 | 2x SSD1306 OLED (128x64) | Display questions and answers |
 | LEDs (green, red, yellow) | Feedback (correct/wrong/recording) |
 | Push button | Trigger recording |
-
----
-
-## Signal Processing Pipeline
-
-**Sampling** - Timer-driven ADC interrupt at 32 KHz for precise, jitter-free sampling. Direct register manipulation (PMC, TC0, ADC, DACC) for maximum performance.
-
-**FIR Filter** - 33-tap low-pass filter with circular buffer. Attenuates frequencies above 4 KHz by 30+ dB before downsampling to prevent aliasing.
-
-**MFCC Extraction** - Industry-standard feature extraction for speech recognition: pre-emphasis to boost high frequencies, Hamming windowing to reduce spectral leakage, FFT for frequency domain conversion, then Mel-scale filterbank to produce 13 coefficients per frame.
 
 ---
 
@@ -108,6 +127,15 @@ Weights are pre-trained on a dataset of 100+ audio samples and hardcoded into th
 
 ---
 
+## Key Constraints
+
+- **96 KB RAM** - Audio buffer (8000 floats), MFCC matrix (48x13), neural network weights and intermediate computations all must fit in memory simultaneously
+- **Real-time processing** - Each FIR filter computation must complete in under 31 microseconds
+- **No floating-point unit** - All float operations are software-emulated on the Cortex-M3
+- **On-device inference** - The neural network must run on the Arduino itself, not on a connected PC
+
+---
+
 ## Project Structure
 
 ```
@@ -119,17 +147,9 @@ neural-speech/
 │                              - MFCC extraction pipeline
 │                              - Neural network (forward propagation)
 │                              - Quiz game logic + OLED display
+├── docs/screenshots/          # Signal processing visualizations
 └── README.md
 ```
-
----
-
-## Key Constraints
-
-- **96 KB RAM** - Audio buffer (8000 floats), MFCC matrix (48x13), neural network weights and intermediate computations all must fit in memory simultaneously
-- **Real-time processing** - Each FIR filter computation must complete in under 31 microseconds
-- **No floating-point unit** - All float operations are software-emulated on the Cortex-M3
-- **On-device inference** - The neural network must run on the Arduino itself, not on a connected PC
 
 ---
 
